@@ -215,6 +215,10 @@
  * | `value` | `string` | — | Unique identifier for the item |
  * | `align` | `"start" \| "center" \| "end"` | `"start"` | Content alignment relative to trigger |
  *
+ * ### Keyboard navigation
+ *
+ * Enter or Space expands or collapses a trigger. Tab and Shift+Tab move through the open panel links in order. Moving focus to another top-level item or outside the navigation closes the panel. Escape closes the panel and returns focus to its trigger.
+ *
  * ### Events
  *
  * | Event | Detail | Description |
@@ -371,12 +375,19 @@ const {
   openOnFocus,
   ...rest
 } = Astro.props as Props;
+
+const portalId = viewport
+  ? `navigation-menu-portal-${crypto.randomUUID()}`
+  : undefined;
 ---
 
 <nav
   {...rest}
   data-slot="navigation-menu"
   data-viewport={viewport}
+  aria-owns={
+    [rest["aria-owns"], portalId].filter(Boolean).join(" ") || undefined
+  }
   data-delay-open={delayOpen}
   data-delay-close={delayClose}
   data-open-on-focus={openOnFocus}
@@ -386,15 +397,111 @@ const {
   )}
 >
   <slot />
-  {viewport && <NavigationMenuPositioner align={align} />}
+  {viewport && <NavigationMenuPositioner align={align} portalId={portalId} />}
 </nav>
 
 <script>
   import { createNavigationMenu } from "@data-slot/navigation-menu";
 
-  // Bind on load and after every ClientRouter navigation, and release the
-  // controllers of roots the navigation removed.
   const controllers = new Map<Element, { destroy(): void }>();
+
+  function bindMenu(root: HTMLElement) {
+    const listeners = new AbortController();
+    const { signal } = listeners;
+    const triggers = root.querySelectorAll<HTMLButtonElement>(
+      '[data-slot="navigation-menu-trigger"]',
+    );
+    const controller = createNavigationMenu(root);
+
+    triggers.forEach((trigger) => trigger.removeAttribute("aria-haspopup"));
+
+    root.addEventListener(
+      "click",
+      (event) => {
+        if (event.detail !== 0) return;
+        const trigger = (
+          event.target as HTMLElement
+        ).closest<HTMLButtonElement>(
+          '[data-slot="navigation-menu-trigger"][aria-expanded]',
+        );
+        if (trigger?.closest('[data-slot="navigation-menu"]') !== root) return;
+        const value = trigger.closest<HTMLElement>(
+          '[data-slot="navigation-menu-item"]',
+        )?.dataset.value;
+        if (!value) return;
+        event.preventDefault();
+        event.stopPropagation();
+        root.dispatchEvent(
+          new CustomEvent("navigation-menu:set", {
+            detail: {
+              value:
+                trigger.getAttribute("aria-expanded") === "true" ? null : value,
+            },
+          }),
+        );
+      },
+      { capture: true, signal },
+    );
+
+    root.addEventListener(
+      "keydown",
+      (event) => {
+        if (event.key !== "Tab" || event.shiftKey) return;
+        const trigger = (
+          event.target as HTMLElement
+        ).closest<HTMLButtonElement>(
+          '[data-slot="navigation-menu-trigger"][aria-expanded="true"]',
+        );
+        if (trigger?.closest('[data-slot="navigation-menu"]') !== root) return;
+        const panel = document.getElementById(
+          trigger.getAttribute("aria-controls") ?? "",
+        );
+        const first = Array.from(
+          panel?.querySelectorAll<HTMLElement>(
+            "a[href], button:not(:disabled)",
+          ) ?? [],
+        ).find(
+          (element) =>
+            element.tabIndex >= 0 &&
+            element.getClientRects().length > 0 &&
+            !element.closest("[inert]") &&
+            getComputedStyle(element).visibility === "visible",
+        );
+        if (!first) return;
+        event.preventDefault();
+        event.stopPropagation();
+        first.focus();
+      },
+      { capture: true, signal },
+    );
+
+    root.addEventListener(
+      "focusin",
+      (event) => {
+        const target = event.target as HTMLElement;
+        const expanded = root.querySelector(
+          '[data-slot="navigation-menu-trigger"][aria-expanded="true"]',
+        );
+        if (
+          !expanded ||
+          expanded.contains(target) ||
+          target.closest('[data-slot="navigation-menu-content"]')
+        )
+          return;
+        root.dispatchEvent(
+          new CustomEvent("navigation-menu:set", { detail: { value: null } }),
+        );
+      },
+      { signal },
+    );
+
+    return {
+      destroy() {
+        listeners.abort();
+        controller.destroy();
+      },
+    };
+  }
 
   function bind() {
     controllers.forEach((controller, root) => {
@@ -405,10 +512,14 @@ const {
     document
       .querySelectorAll<HTMLElement>('[data-slot="navigation-menu"]')
       .forEach((root) => {
-        if (!controllers.has(root)) controllers.set(root, createNavigationMenu(root));
+        if (!controllers.has(root)) controllers.set(root, bindMenu(root));
       });
   }
 
   bind();
   document.addEventListener("astro:page-load", bind);
+  document.addEventListener("astro:before-swap", () => {
+    controllers.forEach((controller) => controller.destroy());
+    controllers.clear();
+  });
 </script>

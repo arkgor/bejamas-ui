@@ -44,7 +44,7 @@ function stripIndicatorExtensionRules(source: string) {
 }
 
 describe("navigation-menu registry parity", () => {
-  test("registry source mirrors the base-ui structure without local compatibility shims", () => {
+  test("registry source preserves the base-ui structure and portal association", () => {
     const root = readRegistry("src/ui/navigation-menu/NavigationMenu.astro");
     const list = readRegistry(
       "src/ui/navigation-menu/NavigationMenuList.astro",
@@ -70,9 +70,10 @@ describe("navigation-menu registry parity", () => {
     );
     expect(root).toContain('align?: "start" | "center" | "end";');
     expect(root).toContain(
-      "{viewport && <NavigationMenuPositioner align={align} />}",
+      "<NavigationMenuPositioner align={align} portalId={portalId} />",
     );
     expect(root).toContain("createNavigationMenu(root)");
+    expect(root).toContain("aria-owns=");
     expect(root).not.toContain("syncNavigationMenuTriggerBooleans");
     expect(root).not.toContain("bindNavigationMenuTriggerCompatibility");
     expect(root).not.toContain("<style is:global>");
@@ -106,6 +107,7 @@ describe("navigation-menu registry parity", () => {
     expect(content).not.toContain("data-[motion=");
 
     expect(positioner).toContain('data-slot="navigation-menu-portal"');
+    expect(positioner).toContain("id={portalId}");
     expect(positioner).toContain('data-slot="navigation-menu-positioner"');
     expect(positioner).toContain('data-slot="navigation-menu-popup"');
     expect(positioner).toContain("data-side={side}");
