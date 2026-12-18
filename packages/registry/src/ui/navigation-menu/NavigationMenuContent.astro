@@ -21,6 +21,7 @@ const {
 ---
 
 <div
+  role="group"
   {...rest}
   data-slot="navigation-menu-content"
   data-align={align}
@@ -29,7 +30,7 @@ const {
   data-side-offset={sideOffset}
   hidden
   class={cn(
-    "cn-navigation-menu-content data-[ending-style]:data-[activation-direction=left]:translate-x-[50%] data-[ending-style]:data-[activation-direction=right]:translate-x-[-50%] data-[starting-style]:data-[activation-direction=left]:translate-x-[-50%] data-[starting-style]:data-[activation-direction=right]:translate-x-[50%] h-full w-auto transition-[opacity,transform,translate] duration-200 ease data-[ending-style]:opacity-0 data-[starting-style]:opacity-0 **:data-[slot=navigation-menu-link]:focus:ring-0 **:data-[slot=navigation-menu-link]:focus:outline-none",
+    "cn-navigation-menu-content data-[ending-style]:data-[activation-direction=left]:translate-x-[50%] data-[ending-style]:data-[activation-direction=right]:translate-x-[-50%] data-[starting-style]:data-[activation-direction=left]:translate-x-[-50%] data-[starting-style]:data-[activation-direction=right]:translate-x-[50%] h-full w-auto transition-[opacity,transform,translate] duration-200 ease data-[ending-style]:opacity-0 data-[starting-style]:opacity-0",
     // Without a viewport the panel stays in its item, so it has to float
     // under the trigger itself instead of taking up room in the list. The
     // `before` covers the gap, so the pointer can cross it without closing.

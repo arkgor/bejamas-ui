@@ -10,7 +10,6 @@ interface Props extends HTMLAttributes<"div"> {
   alignOffset?: number;
   side?: "top" | "bottom";
   sideOffset?: number;
-  portalId?: string;
 }
 
 const {
@@ -19,12 +18,11 @@ const {
   sideOffset = 8,
   align = "start",
   alignOffset = 0,
-  portalId,
   ...rest
 } = Astro.props as Props;
 ---
 
-<div data-slot="navigation-menu-portal" id={portalId}>
+<div data-slot="navigation-menu-portal">
   <div
     {...rest}
     data-slot="navigation-menu-positioner"

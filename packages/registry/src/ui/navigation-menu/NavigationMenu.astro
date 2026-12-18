@@ -375,19 +375,12 @@ const {
   openOnFocus,
   ...rest
 } = Astro.props as Props;
-
-const portalId = viewport
-  ? `navigation-menu-portal-${crypto.randomUUID()}`
-  : undefined;
 ---
 
 <nav
   {...rest}
   data-slot="navigation-menu"
   data-viewport={viewport}
-  aria-owns={
-    [rest["aria-owns"], portalId].filter(Boolean).join(" ") || undefined
-  }
   data-delay-open={delayOpen}
   data-delay-close={delayClose}
   data-open-on-focus={openOnFocus}
@@ -397,21 +390,54 @@ const portalId = viewport
   )}
 >
   <slot />
-  {viewport && <NavigationMenuPositioner align={align} portalId={portalId} />}
+  {viewport && <NavigationMenuPositioner align={align} />}
 </nav>
 
 <script>
+  import {
+    ensureId,
+    getPart,
+    getParts,
+    getRoots,
+    getTabbables,
+    setAria,
+  } from "@data-slot/core";
   import { createNavigationMenu } from "@data-slot/navigation-menu";
 
-  const controllers = new Map<Element, { destroy(): void }>();
+  const cleanups = new Map<Element, () => void>();
 
   function bindMenu(root: HTMLElement) {
+    const portal = getPart<HTMLElement>(root, "navigation-menu-portal");
+    const portalId = portal && ensureId(portal, "navigation-menu-portal");
+
+    // Keep the portal associated with the navigation landmark while detached.
+    const syncPortalOwnership = (value: string | null) => {
+      if (!portalId) return;
+      const tokens = (root.getAttribute("aria-owns") ?? "")
+        .split(/\s+/)
+        .filter((token) => token && token !== portalId);
+      if (value !== null && !root.contains(portal)) tokens.push(portalId);
+      setAria(root, "owns", tokens.join(" ") || null);
+    };
+    const controller = createNavigationMenu(root, {
+      onValueChange: syncPortalOwnership,
+    });
+    syncPortalOwnership(controller.value);
     const listeners = new AbortController();
     const { signal } = listeners;
-    const triggers = root.querySelectorAll<HTMLButtonElement>(
-      '[data-slot="navigation-menu-trigger"]',
+    const capture = { capture: true, signal };
+    const triggers = getParts<HTMLButtonElement>(
+      root,
+      "navigation-menu-trigger",
     );
-    const controller = createNavigationMenu(root);
+    const expandedTrigger = () =>
+      triggers.find(
+        (trigger) => trigger.getAttribute("aria-expanded") === "true",
+      );
+    const setValue = (value: string | null) =>
+      root.dispatchEvent(
+        new CustomEvent("navigation-menu:set", { detail: { value } }),
+      );
 
     triggers.forEach((trigger) => trigger.removeAttribute("aria-haspopup"));
 
@@ -419,107 +445,77 @@ const portalId = viewport
       "click",
       (event) => {
         if (event.detail !== 0) return;
-        const trigger = (
-          event.target as HTMLElement
-        ).closest<HTMLButtonElement>(
-          '[data-slot="navigation-menu-trigger"][aria-expanded]',
+        const trigger = triggers.find((trigger) =>
+          trigger.contains(event.target as Node),
         );
-        if (trigger?.closest('[data-slot="navigation-menu"]') !== root) return;
+        if (!trigger?.hasAttribute("aria-expanded")) return;
         const value = trigger.closest<HTMLElement>(
           '[data-slot="navigation-menu-item"]',
         )?.dataset.value;
         if (!value) return;
         event.preventDefault();
         event.stopPropagation();
-        root.dispatchEvent(
-          new CustomEvent("navigation-menu:set", {
-            detail: {
-              value:
-                trigger.getAttribute("aria-expanded") === "true" ? null : value,
-            },
-          }),
-        );
+        setValue(trigger === expandedTrigger() ? null : value);
       },
-      { capture: true, signal },
+      capture,
     );
 
     root.addEventListener(
       "keydown",
       (event) => {
         if (event.key !== "Tab" || event.shiftKey) return;
-        const trigger = (
-          event.target as HTMLElement
-        ).closest<HTMLButtonElement>(
-          '[data-slot="navigation-menu-trigger"][aria-expanded="true"]',
-        );
-        if (trigger?.closest('[data-slot="navigation-menu"]') !== root) return;
+        const trigger = expandedTrigger();
+        if (!trigger?.contains(event.target as Node)) return;
         const panel = document.getElementById(
           trigger.getAttribute("aria-controls") ?? "",
         );
-        const first = Array.from(
-          panel?.querySelectorAll<HTMLElement>(
-            "a[href], button:not(:disabled)",
-          ) ?? [],
-        ).find(
-          (element) =>
-            element.tabIndex >= 0 &&
-            element.getClientRects().length > 0 &&
-            !element.closest("[inert]") &&
-            getComputedStyle(element).visibility === "visible",
-        );
+        const first = panel && getTabbables(panel)[0];
         if (!first) return;
         event.preventDefault();
         event.stopPropagation();
         first.focus();
       },
-      { capture: true, signal },
+      capture,
     );
 
     root.addEventListener(
       "focusin",
       (event) => {
+        const expanded = expandedTrigger();
         const target = event.target as HTMLElement;
-        const expanded = root.querySelector(
-          '[data-slot="navigation-menu-trigger"][aria-expanded="true"]',
-        );
         if (
-          !expanded ||
-          expanded.contains(target) ||
-          target.closest('[data-slot="navigation-menu-content"]')
-        )
-          return;
-        root.dispatchEvent(
-          new CustomEvent("navigation-menu:set", { detail: { value: null } }),
-        );
+          expanded &&
+          !expanded.contains(target) &&
+          !target.closest('[data-slot="navigation-menu-content"]')
+        ) {
+          setValue(null);
+        }
       },
       { signal },
     );
 
-    return {
-      destroy() {
-        listeners.abort();
-        controller.destroy();
-      },
+    return () => {
+      syncPortalOwnership(null);
+      listeners.abort();
+      controller.destroy();
     };
   }
 
   function bind() {
-    controllers.forEach((controller, root) => {
-      if (root.isConnected) return;
-      controller.destroy();
-      controllers.delete(root);
-    });
-    document
-      .querySelectorAll<HTMLElement>('[data-slot="navigation-menu"]')
-      .forEach((root) => {
-        if (!controllers.has(root)) controllers.set(root, bindMenu(root));
-      });
+    for (const [root, cleanup] of cleanups) {
+      if (root.isConnected) continue;
+      cleanup();
+      cleanups.delete(root);
+    }
+    for (const root of getRoots<HTMLElement>(document, "navigation-menu")) {
+      if (!cleanups.has(root)) cleanups.set(root, bindMenu(root));
+    }
   }
 
   bind();
   document.addEventListener("astro:page-load", bind);
   document.addEventListener("astro:before-swap", () => {
-    controllers.forEach((controller) => controller.destroy());
-    controllers.clear();
+    cleanups.forEach((cleanup) => cleanup());
+    cleanups.clear();
   });
 </script>

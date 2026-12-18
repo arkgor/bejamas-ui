@@ -743,7 +743,7 @@
     {
       "name": "navigation-menu",
       "type": "registry:ui",
-      "dependencies": ["@data-slot/navigation-menu"],
+      "dependencies": ["@data-slot/core", "@data-slot/navigation-menu"],
       "files": [
         {
           "path": "../../packages/ui/src/components/navigation-menu/NavigationMenu.astro",

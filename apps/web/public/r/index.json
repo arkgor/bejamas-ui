@@ -740,7 +740,7 @@
   {
     "name": "navigation-menu",
     "type": "registry:ui",
-    "dependencies": ["@data-slot/navigation-menu"],
+    "dependencies": ["@data-slot/core", "@data-slot/navigation-menu"],
     "files": [
       {
         "path": "ui/navigation-menu/NavigationMenu.astro",

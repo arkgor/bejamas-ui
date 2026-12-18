@@ -70,10 +70,14 @@ describe("navigation-menu registry parity", () => {
     );
     expect(root).toContain('align?: "start" | "center" | "end";');
     expect(root).toContain(
-      "<NavigationMenuPositioner align={align} portalId={portalId} />",
+      "<NavigationMenuPositioner align={align} />",
     );
-    expect(root).toContain("createNavigationMenu(root)");
-    expect(root).toContain("aria-owns=");
+    expect(root).toContain("createNavigationMenu(root, {");
+    expect(root).toContain("onValueChange: syncPortalOwnership");
+    expect(root).toContain('ensureId(portal, "navigation-menu-portal")');
+    expect(root).toContain("getTabbables(panel)");
+    expect(root).toContain('"aria-owns"');
+    expect(root).not.toContain("aria-owns={");
     expect(root).not.toContain("syncNavigationMenuTriggerBooleans");
     expect(root).not.toContain("bindNavigationMenuTriggerCompatibility");
     expect(root).not.toContain("<style is:global>");
@@ -92,9 +96,12 @@ describe("navigation-menu registry parity", () => {
     expect(trigger).not.toContain("navigation-menu-trigger-surface");
     expect(trigger).not.toContain("relative z-1");
 
+    expect(content).toContain('role="group"');
     expect(content).toContain(
       "cn-navigation-menu-content data-[ending-style]:data-[activation-direction=left]:translate-x-[50%]",
     );
+    expect(content).not.toContain("focus:ring-0");
+    expect(content).not.toContain("focus:outline-none");
     expect(content).toContain("data-align={align}");
     expect(content).toContain("data-side-offset={sideOffset}");
     // The panel only positions itself when there is no viewport to hold it.
@@ -107,7 +114,6 @@ describe("navigation-menu registry parity", () => {
     expect(content).not.toContain("data-[motion=");
 
     expect(positioner).toContain('data-slot="navigation-menu-portal"');
-    expect(positioner).toContain("id={portalId}");
     expect(positioner).toContain('data-slot="navigation-menu-positioner"');
     expect(positioner).toContain('data-slot="navigation-menu-popup"');
     expect(positioner).toContain("data-side={side}");
